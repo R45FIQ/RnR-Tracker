@@ -3,6 +3,12 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans";
+    --font-sans: "IBM Plex Sans";
+    --font-mono: "IBM Plex Mono";
+  }
+
   html {
     background-color: #F6F7F9;
     color: #0F1B2D;
