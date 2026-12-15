@@ -5,6 +5,7 @@ import type {
   ExclusionRecord,
   NominationRecord,
 } from "@/types/rnr";
+import { buildIndicatorTotalsReport } from "./indicatorReportEngine";
 
 function safeAscii(text: string): string {
   return (text || "").replace(/[^\x20-\x7E]/g, " ");
@@ -126,9 +127,56 @@ export async function buildQuarterlyPdfBytes(params: {
     y -= 3;
   }
 
-  // Section 2: Nominations
+  // Section 2: Indicator Totals & Month Coverage
+  const indicatorReport = buildIndicatorTotalsReport({ evaluation, categories });
+  const scoredIndicators = indicatorReport.indicators.filter((i) => i.totalEntities > 0);
   y -= 6;
-  drawTextLine("2. Daftar Nominasi & Status Review", { size: 12, bold: true, color: steel });
+  drawTextLine("2. Laporan Total Nilai per Indikator & Cakupan Bulan", {
+    size: 12,
+    bold: true,
+    color: steel,
+  });
+  page.drawLine({
+    start: { x: margin, y: y + 2 },
+    end: { x: pageWidth - margin, y: y + 2 },
+    thickness: 1,
+    color: borderGray,
+  });
+  y -= 6;
+
+  if (scoredIndicators.length === 0) {
+    drawTextLine("Belum ada data indikator terhitung untuk diringkas.", { size: 9, color: muted });
+  } else {
+    const fmtVal = (v: number | null) =>
+      v === null || v === undefined ? "-" : String(Math.round(v * 100) / 100);
+
+    for (const ind of scoredIndicators) {
+      ensureSpace(34);
+      const monthParts = ind.monthTotals
+        .map((mt) => `${mt.monthName}: ${fmtVal(mt.sum)}`)
+        .join(" | ");
+      const cov = ind.coverageDistribution;
+      drawTextLine(
+        `${ind.categoryName} | ${ind.indicatorName} (${ind.formulaUsed}) - Total Akumulasi: ${fmtVal(
+          ind.totalRawSumAllEntities
+        )} | Aktif: ${ind.activeMonthsCount}/3 bulan`,
+        { size: 9, bold: true, color: ink }
+      );
+      for (const line of wrapText(
+        `Per Bulan: ${monthParts} | Cakupan entitas: 3 bln=${cov.threeMonths}, 2 bln=${cov.twoMonths}, 1 bln=${cov.oneMonth}, kosong=${cov.zeroMonths}${
+          cov.manualCount > 0 ? `, manual=${cov.manualCount}` : ""
+        }`,
+        95
+      )) {
+        drawTextLine(line, { x: margin + 10, size: 8.5, color: muted });
+      }
+      y -= 2;
+    }
+  }
+
+  // Section 3: Nominations
+  y -= 6;
+  drawTextLine("3. Daftar Nominasi & Status Review", { size: 12, bold: true, color: steel });
   page.drawLine({
     start: { x: margin, y: y + 2 },
     end: { x: pageWidth - margin, y: y + 2 },
@@ -154,9 +202,9 @@ export async function buildQuarterlyPdfBytes(params: {
     }
   }
 
-  // Section 3: Active Exclusions
+  // Section 4: Active Exclusions
   y -= 6;
-  drawTextLine("3. Ringkasan Exclusion List Aktif", { size: 12, bold: true, color: steel });
+  drawTextLine("4. Ringkasan Exclusion List Aktif", { size: 12, bold: true, color: steel });
   page.drawLine({
     start: { x: margin, y: y + 2 },
     end: { x: pageWidth - margin, y: y + 2 },

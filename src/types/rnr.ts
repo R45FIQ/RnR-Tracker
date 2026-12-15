@@ -1,4 +1,5 @@
 export type EntityScope = "individual" | "department" | "functional";
+export type QuarterCode = "Q1" | "Q2" | "Q3" | "Q4";
 export type RoleGroup = "VP_MB" | "GB" | "UNASSIGNED";
 export type FormulaType = "SUM" | "AVERAGE" | "MAX" | "MIN" | "LATEST" | "MANUAL" | "NEEDS_CONFIG";
 export type SourceType = "MONTHLY_INDICATOR" | "DERIVED" | "MANUAL" | "NOT_AVAILABLE";
@@ -339,4 +340,70 @@ export interface NominationRecord {
     author: string;
     created_at: string;
   }>;
+}
+
+export interface IndicatorMonthTotal {
+  slot: 1 | 2 | 3;
+  monthName: string;
+  calendarYear: number;
+  sum: number | null;
+  validEntityCount: number;
+  emptyEntityCount: number;
+}
+
+export interface IndicatorEntityBreakdown {
+  entityId: string;
+  entityName: string;
+  entityType: EntityScope;
+  eligibilityStatus: EligibilityStatus;
+  month1Value: number | null;
+  month1Status: ValueStatus;
+  month2Value: number | null;
+  month2Status: ValueStatus;
+  month3Value: number | null;
+  month3Status: ValueStatus;
+  validMonthSlots: Array<1 | 2 | 3>;
+  validMonthCount: number;
+  validMonthNames: string[];
+  rawTotalAcrossMonths: number | null;
+  calculatedValue: number | null;
+  formulaUsed: FormulaType;
+  valueStatus: CalculatedValueStatus;
+  isManual: boolean;
+}
+
+export interface IndicatorSummaryRow {
+  categoryCode: string;
+  categoryName: string;
+  groupName: string;
+  entityScope: EntityScope;
+  indicatorName: string;
+  formulaUsed: FormulaType;
+  totalEntities: number;
+  scoredEntities: number;
+  totalRawSumAllEntities: number | null;
+  totalCalculatedAllEntities: number | null;
+  averageCalculated: number | null;
+  maxCalculated: number | null;
+  minCalculated: number | null;
+  activeMonthSlots: Array<1 | 2 | 3>;
+  activeMonthsCount: number;
+  activeMonthNames: string[];
+  monthTotals: IndicatorMonthTotal[];
+  coverageDistribution: {
+    threeMonths: number;
+    twoMonths: number;
+    oneMonth: number;
+    zeroMonths: number;
+    manualCount: number;
+  };
+  entities: IndicatorEntityBreakdown[];
+}
+
+export interface IndicatorTotalsReport {
+  termYear: number;
+  quarter: QuarterCode;
+  periodLabel: string;
+  monthSlots: Array<{ slot: 1 | 2 | 3; monthName: string; calendarYear: number }>;
+  indicators: IndicatorSummaryRow[];
 }

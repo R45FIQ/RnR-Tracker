@@ -7,6 +7,7 @@ import { computeEvaluationScores, aggregateMonthlyValues } from "@/lib/engines/c
 import { evaluateEntityEligibility } from "@/lib/engines/exclusionEngine";
 import { buildQuarterlyExcelBuffer } from "@/lib/engines/exportExcel";
 import { buildQuarterlyPdfBytes } from "@/lib/engines/exportPdf";
+import { buildIndicatorTotalsReport } from "@/lib/engines/indicatorReportEngine";
 import { buildMatchingDiagnostics } from "@/lib/engines/matcher";
 import { computeCategoryRankings } from "@/lib/engines/rankingEngine";
 import { parseSpreadsheetBuffer } from "@/lib/engines/spreadsheetParser";
@@ -239,6 +240,7 @@ describe("Matching, Calculation Engine, Exclusions, Ranking & Exports", () => {
       "Ranking & Eligibility",
       "Final Nominations",
       "Audit & Traceability",
+      "Rekap Total Indikator",
     ]);
 
     const { bytes } = await buildQuarterlyPdfBytes({
@@ -250,5 +252,208 @@ describe("Matching, Calculation Engine, Exclusions, Ranking & Exports", () => {
       nominations: [],
     });
     expect(Buffer.from(bytes.slice(0, 4)).toString("utf8")).toBe("%PDF");
+  });
+
+  it("builds indicator totals and month-coverage report accurately (distinguishing 0 vs EMPTY and MANUAL)", async () => {
+    const mkCell = (
+      ind: string,
+      formula: "SUM" | "MANUAL",
+      calcVal: number | null,
+      valStatus: "CALCULATED" | "MANUAL" | "EMPTY",
+      slots: Partial<Record<1 | 2 | 3, { raw: string; num: number | null; st: "VALID" | "EMPTY" | "NOT_RECORDED" }>>
+    ) => ({
+      calculatedValue: calcVal,
+      valueStatus: valStatus,
+      formulaUsed: formula,
+      expression: "",
+      sourceMonth1: slots[1]?.raw ?? null,
+      sourceMonth2: slots[2]?.raw ?? null,
+      sourceMonth3: slots[3]?.raw ?? null,
+      trace: {
+        categoryCode: "striving_for_excellence",
+        indicator: ind,
+        formula,
+        weight: 1,
+        sourceType: formula === "MANUAL" ? ("MANUAL" as const) : ("MONTHLY_INDICATOR" as const),
+        sourceMonthlyCategory: null,
+        sourceMonthlyIndicator: null,
+        expression: "",
+        months: {
+          slot_1: slots[1]
+            ? { rawValue: slots[1].raw, numericValue: slots[1].num, valueStatus: slots[1].st, rowNumber: 1, sheetName: "CSV", monthlyCategory: "Most Valuable Player", reportId: "r1", filename: "m1.csv" }
+            : null,
+          slot_2: slots[2]
+            ? { rawValue: slots[2].raw, numericValue: slots[2].num, valueStatus: slots[2].st, rowNumber: 1, sheetName: "CSV", monthlyCategory: "Most Valuable Player", reportId: "r2", filename: "m2.csv" }
+            : null,
+          slot_3: slots[3]
+            ? { rawValue: slots[3].raw, numericValue: slots[3].num, valueStatus: slots[3].st, rowNumber: 1, sheetName: "CSV", monthlyCategory: "Most Valuable Player", reportId: "r3", filename: "m3.csv" }
+            : null,
+        },
+        manualEntry: formula === "MANUAL" && calcVal !== null ? { value: calcVal, notes: "Manual", updated_by: "tester" } : null,
+        calculatedValue: calcVal,
+        valueStatus: valStatus,
+        calculatedBy: "tester",
+        calculatedAt: "",
+      },
+    });
+
+    const catRows: RankedEntityRow[] = [
+      {
+        entityType: "individual",
+        entityId: "m-a",
+        entityName: "Member A",
+        roleGroup: "VP_MB",
+        indicators: {
+          "PDP SCORE": mkCell("PDP SCORE", "SUM", 6, "CALCULATED", {
+            1: { raw: "2", num: 2, st: "VALID" },
+            2: { raw: "2", num: 2, st: "VALID" },
+            3: { raw: "2", num: 2, st: "VALID" },
+          }),
+          CTA: mkCell("CTA", "MANUAL", 5, "MANUAL", {}),
+        },
+        totalResult: 11,
+        resultStatus: "CALCULATED",
+        originalRank: 1,
+        eligibleRank: 1,
+        isTie: false,
+        tieGroupSize: 1,
+        manualTieBreakRank: null,
+        tieBreakNote: null,
+        eligibilityStatus: "ELIGIBLE",
+        exclusionRecordId: null,
+        exclusionReason: null,
+      },
+      {
+        entityType: "individual",
+        entityId: "m-b",
+        entityName: "Member B",
+        roleGroup: "VP_MB",
+        indicators: {
+          "PDP SCORE": mkCell("PDP SCORE", "SUM", 3, "CALCULATED", {
+            1: { raw: "2", num: 2, st: "VALID" },
+            2: { raw: "", num: null, st: "EMPTY" },
+            3: { raw: "1", num: 1, st: "VALID" },
+          }),
+          CTA: mkCell("CTA", "MANUAL", null, "EMPTY", {}),
+        },
+        totalResult: 3,
+        resultStatus: "CALCULATED",
+        originalRank: 2,
+        eligibleRank: 2,
+        isTie: false,
+        tieGroupSize: 1,
+        manualTieBreakRank: null,
+        tieBreakNote: null,
+        eligibilityStatus: "ELIGIBLE",
+        exclusionRecordId: null,
+        exclusionReason: null,
+      },
+      {
+        entityType: "individual",
+        entityId: "m-c",
+        entityName: "Member C",
+        roleGroup: "VP_MB",
+        indicators: {
+          "PDP SCORE": mkCell("PDP SCORE", "SUM", 0, "CALCULATED", {
+            1: { raw: "0", num: 0, st: "VALID" },
+            2: { raw: "", num: null, st: "EMPTY" },
+            3: { raw: "", num: null, st: "EMPTY" },
+          }),
+          CTA: mkCell("CTA", "MANUAL", null, "EMPTY", {}),
+        },
+        totalResult: 0,
+        resultStatus: "CALCULATED",
+        originalRank: 3,
+        eligibleRank: 3,
+        isTie: false,
+        tieGroupSize: 1,
+        manualTieBreakRank: null,
+        tieBreakNote: null,
+        eligibilityStatus: "ELIGIBLE",
+        exclusionRecordId: null,
+        exclusionReason: null,
+      },
+    ];
+
+    const categoryOutput = {
+      categoryCode: "striving_for_excellence",
+      categoryName: "Striving for Excellence",
+      groupName: "SELADA" as const,
+      entityScope: "individual" as const,
+      cohortFilter: "ALL",
+      indicators: ["PDP SCORE", "CTA"],
+      rows: catRows,
+      summary: {
+        totalCandidates: 3,
+        scoredCandidates: 3,
+        eligibleCandidates: 3,
+        excludedCandidates: 0,
+        incompleteCandidates: 0,
+        maxAllScore: 11,
+        highestAllNames: ["Member A"],
+        highestAllDisplay: "Member A (11)",
+        maxEligibleScore: 11,
+        highestEligibleNames: ["Member A"],
+        highestEligibleDisplay: "Member A (11)",
+        hasTies: false,
+        tieGroups: [],
+        highestLabel: "Highest in Striving for Excellence",
+      },
+    };
+
+    const report = buildIndicatorTotalsReport({
+      evaluation: { term_year: 2026, quarter: "Q2", period_label: "Mei - Juli 2026" },
+      categories: [categoryOutput],
+    });
+
+    const pdp = report.indicators.find((i) => i.indicatorName === "PDP SCORE")!;
+    expect(pdp.totalRawSumAllEntities).toBe(9);
+    expect(pdp.activeMonthsCount).toBe(3);
+    expect(pdp.activeMonthNames).toEqual(["Mei", "Juni", "Juli"]);
+    expect(pdp.monthTotals.map((m) => m.sum)).toEqual([4, 2, 3]);
+    expect(pdp.coverageDistribution).toEqual({
+      threeMonths: 1,
+      twoMonths: 1,
+      oneMonth: 1,
+      zeroMonths: 0,
+      manualCount: 0,
+    });
+
+    const entA = pdp.entities.find((e) => e.entityId === "m-a")!;
+    const entB = pdp.entities.find((e) => e.entityId === "m-b")!;
+    const entC = pdp.entities.find((e) => e.entityId === "m-c")!;
+    expect(entA.rawTotalAcrossMonths).toBe(6);
+    expect(entA.validMonthCount).toBe(3);
+    expect(entB.rawTotalAcrossMonths).toBe(3);
+    expect(entB.validMonthCount).toBe(2);
+    expect(entB.validMonthNames).toEqual(["Mei", "Juli"]);
+    expect(entC.rawTotalAcrossMonths).toBe(0);
+    expect(entC.validMonthCount).toBe(1);
+    expect(entC.validMonthNames).toEqual(["Mei"]);
+
+    const cta = report.indicators.find((i) => i.indicatorName === "CTA")!;
+    const ctaA = cta.entities.find((e) => e.entityId === "m-a")!;
+    expect(ctaA.isManual).toBe(true);
+    expect(ctaA.rawTotalAcrossMonths).toBe(5);
+
+    const { buffer } = await buildQuarterlyExcelBuffer({
+      orgName: "AIESEC in UMM",
+      evaluation: { title: "Q2 Quarterly R&R 2026", term_year: 2026, quarter: "Q2", period_label: "Mei - Juli 2026", is_demo: false },
+      categories: [categoryOutput],
+      nominations: [],
+      traceRows: [],
+    });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buffer as unknown as Parameters<typeof wb.xlsx.load>[0]);
+    const sheet5 = wb.getWorksheet("Rekap Total Indikator");
+    expect(sheet5).toBeDefined();
+    const cellTexts: string[] = [];
+    sheet5!.eachRow((r) => {
+      r.eachCell((c) => {
+        if (c.value !== null && c.value !== undefined) cellTexts.push(String(c.value));
+      });
+    });
+    expect(cellTexts).toContain("PDP SCORE");
+    expect(cellTexts).toContain("2/3 bulan");
   });
 });

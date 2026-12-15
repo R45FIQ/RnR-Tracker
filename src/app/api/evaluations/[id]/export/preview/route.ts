@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { apiErrorResponse } from "@/lib/apiUtils";
-import { getEvaluationMappings, getPersistedRankings } from "@/lib/db/calculationRepo";
+import { getPersistedRankings, getEvaluationMappings } from "@/lib/db/calculationRepo";
 import { getExclusionPolicy } from "@/lib/db/helpers";
 import { listNominations } from "@/lib/db/nominationsRepo";
+import { buildIndicatorTotalsReport } from "@/lib/engines/indicatorReportEngine";
 import { requireEvaluator } from "@/lib/supabase/auth";
 
 export const runtime = "nodejs";
@@ -45,6 +46,11 @@ export async function GET(
       )
       .map((cat) => cat.categoryName);
 
+    const indicatorReport = buildIndicatorTotalsReport({
+      evaluation: ev,
+      categories: rankings.categories,
+    });
+
     return NextResponse.json({
       evaluation: ev,
       readiness: {
@@ -57,6 +63,7 @@ export async function GET(
       },
       rankings,
       nominations,
+      indicatorReport,
     });
   } catch (err) {
     return apiErrorResponse(err);

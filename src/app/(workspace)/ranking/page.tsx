@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useEvaluationContext } from "@/components/layout/EvaluationContext";
+import { IndicatorTotalsPanel } from "@/components/reports/IndicatorTotalsPanel";
 import {
   apiJson,
   Badge,
@@ -13,11 +14,18 @@ import {
   Modal,
   StatusBadge,
 } from "@/components/ui/Primitives";
-import type { CategoryCalculationOutput, NominationRecord, NominationStatus } from "@/types/rnr";
+import { getCellMonthCoverage } from "@/lib/engines/indicatorReportEngine";
+import type {
+  CategoryCalculationOutput,
+  IndicatorTotalsReport,
+  NominationRecord,
+  NominationStatus,
+} from "@/types/rnr";
 
 export default function RankingNominationPage() {
   const { activeEvaluationId, health, showToast } = useEvaluationContext();
   const [categories, setCategories] = useState<CategoryCalculationOutput[]>([]);
+  const [indicatorReport, setIndicatorReport] = useState<IndicatorTotalsReport | null>(null);
   const [nominations, setNominations] = useState<NominationRecord[]>([]);
   const [selectedCatCode, setSelectedCatCode] = useState("best_vp_mb");
   const [nomStatusFilter, setNomStatusFilter] = useState("ALL");
@@ -51,14 +59,16 @@ export default function RankingNominationPage() {
     setError(null);
     try {
       const [rankRes, nomRes] = await Promise.all([
-        apiJson<{ categories: CategoryCalculationOutput[] }>(
-          `/api/evaluations/${activeEvaluationId}/rankings`
-        ),
+        apiJson<{
+          categories: CategoryCalculationOutput[];
+          indicatorReport?: IndicatorTotalsReport;
+        }>(`/api/evaluations/${activeEvaluationId}/rankings`),
         apiJson<{ nominations: NominationRecord[] }>(
           `/api/evaluations/${activeEvaluationId}/nominations`
         ),
       ]);
       setCategories(rankRes.categories || []);
+      setIndicatorReport(rankRes.indicatorReport || null);
       setNominations(nomRes.nominations || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat ranking & nominasi.");
@@ -94,6 +104,11 @@ export default function RankingNominationPage() {
 
   const activeCat =
     categories.find((c) => c.categoryCode === selectedCatCode) || categories[0];
+  const monthNamesTuple: [string, string, string] = [
+    indicatorReport?.monthSlots?.[0]?.monthName || "Bulan 1",
+    indicatorReport?.monthSlots?.[1]?.monthName || "Bulan 2",
+    indicatorReport?.monthSlots?.[2]?.monthName || "Bulan 3",
+  ];
 
   const nomCategoryOptions = [
     ...categories.map((c) => ({
@@ -268,11 +283,21 @@ export default function RankingNominationPage() {
                       <td className="px-3 py-2.5 font-semibold text-ink-primary">{r.entityName}</td>
                       {activeCat.indicators.map((ind) => {
                         const cell = r.indicators[ind];
+                        const cov = getCellMonthCoverage(cell, monthNamesTuple);
                         return (
-                          <td key={ind} className="px-3 py-2.5 text-right tabular-nums">
-                            {cell && cell.calculatedValue !== null
-                              ? fmtScore(cell.calculatedValue)
-                              : "-"}
+                          <td
+                            key={ind}
+                            title={cov.tooltipText}
+                            className="px-3 py-2.5 text-right tabular-nums"
+                          >
+                            <div>
+                              {cell && cell.calculatedValue !== null
+                                ? fmtScore(cell.calculatedValue)
+                                : "-"}
+                            </div>
+                            <span className="block text-[11px] font-normal text-ink-secondary">
+                              {cov.shortLabel}
+                            </span>
                           </td>
                         );
                       })}
@@ -297,6 +322,13 @@ export default function RankingNominationPage() {
             </div>
           )}
         </section>
+      ) : null}
+
+      {activeCat ? (
+        <IndicatorTotalsPanel
+          report={indicatorReport}
+          lockedCategoryCode={activeCat.categoryCode}
+        />
       ) : null}
 
       {/* Nominations Review Table */}

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useEvaluationContext } from "@/components/layout/EvaluationContext";
+import { IndicatorTotalsPanel } from "@/components/reports/IndicatorTotalsPanel";
 import {
   apiJson,
   Badge,
@@ -10,7 +11,11 @@ import {
   LoadingPanel,
   StatusBadge,
 } from "@/components/ui/Primitives";
-import type { CategoryCalculationOutput, NominationRecord } from "@/types/rnr";
+import type {
+  CategoryCalculationOutput,
+  IndicatorTotalsReport,
+  NominationRecord,
+} from "@/types/rnr";
 
 interface ExportPreviewPayload {
   readiness: {
@@ -23,6 +28,7 @@ interface ExportPreviewPayload {
   };
   rankings: { categories: CategoryCalculationOutput[] };
   nominations: NominationRecord[];
+  indicatorReport?: IndicatorTotalsReport;
 }
 
 export default function ExportsPage() {
@@ -214,6 +220,12 @@ export default function ExportsPage() {
           )}
         </section>
       </div>
+
+      <IndicatorTotalsPanel
+        report={preview.indicatorReport}
+        title="Preview: Laporan Total Nilai per Indikator & Jumlah Bulan (Sheet 5)"
+        subtitle="Ringkasan total akumulasi dan jumlah bulan tercatat untuk setiap indikator yang ikut diekspor ke Excel (Sheet 5) dan PDF."
+      />
     </div>
   );
 }

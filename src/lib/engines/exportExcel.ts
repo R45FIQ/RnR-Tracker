@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { CATEGORY_BY_CODE, SPECIAL_RECOGNITIONS } from "@/lib/constants";
 import type { CategoryCalculationOutput, NominationRecord } from "@/types/rnr";
+import { buildIndicatorTotalsReport } from "./indicatorReportEngine";
 
 function fmtNum(val: number | null | undefined): number | null {
   if (val === null || val === undefined) return null;
@@ -352,6 +353,168 @@ export async function buildQuarterlyExcelBuffer(params: {
     ]);
   }
   autoFitSheet(ws4);
+
+  // =========================================================================
+  // SHEET 5: Rekap Total Indikator (Total Nilai & Cakupan Bulan)
+  // =========================================================================
+  const indicatorReport = buildIndicatorTotalsReport({ evaluation, categories });
+  const m1 = indicatorReport.monthSlots[0]?.monthName || "Bulan 1";
+  const m2 = indicatorReport.monthSlots[1]?.monthName || "Bulan 2";
+  const m3 = indicatorReport.monthSlots[2]?.monthName || "Bulan 3";
+
+  const ws5 = wb.addWorksheet("Rekap Total Indikator");
+  ws5.getCell("A1").value = `Laporan Total Nilai per Indikator & Cakupan Bulan (${evaluation.quarter} ${evaluation.term_year} - ${evaluation.period_label})`;
+  ws5.getCell("A1").font = { name: "Calibri", size: 13, bold: true, color: { argb: "FF0B2545" } };
+
+  let row5 = 3;
+  const summaryTitleCell = ws5.getCell(row5, 1);
+  summaryTitleCell.value = "1. Ringkasan Total per Indikator & Jumlah Bulan Aktif";
+  summaryTitleCell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF274C77" } };
+  row5 += 1;
+
+  const sumHeaders = [
+    "Kategori",
+    "Scope",
+    "Indikator",
+    "Formula",
+    `Total ${m1}`,
+    `Total ${m2}`,
+    `Total ${m3}`,
+    "Total Akumulasi",
+    "Total Formula",
+    "Bulan Aktif (dari 3)",
+    "Daftar Bulan Aktif",
+    "Entitas 3 Bln",
+    "Entitas 2 Bln",
+    "Entitas 1 Bln",
+    "Entitas Kosong",
+    "Input Manual",
+  ];
+  sumHeaders.forEach((h, idx) => {
+    const cell = ws5.getCell(row5, idx + 1);
+    cell.value = h;
+    cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B2545" } };
+    cell.border = THIN_BORDER;
+    cell.alignment = { horizontal: idx <= 3 || idx === 10 ? "left" : "center", vertical: "middle" };
+  });
+  row5 += 1;
+
+  for (const ind of indicatorReport.indicators) {
+    const mt1 = ind.monthTotals[0]?.sum ?? null;
+    const mt2 = ind.monthTotals[1]?.sum ?? null;
+    const mt3 = ind.monthTotals[2]?.sum ?? null;
+    const vals: Array<string | number | null> = [
+      ind.categoryName,
+      ind.entityScope.toUpperCase(),
+      ind.indicatorName,
+      ind.formulaUsed,
+      fmtNum(mt1),
+      fmtNum(mt2),
+      fmtNum(mt3),
+      fmtNum(ind.totalRawSumAllEntities),
+      fmtNum(ind.totalCalculatedAllEntities),
+      `${ind.activeMonthsCount}/3 bulan`,
+      ind.activeMonthNames.length > 0 ? ind.activeMonthNames.join(", ") : "-",
+      ind.coverageDistribution.threeMonths,
+      ind.coverageDistribution.twoMonths,
+      ind.coverageDistribution.oneMonth,
+      ind.coverageDistribution.zeroMonths,
+      ind.coverageDistribution.manualCount,
+    ];
+    vals.forEach((v, cIdx) => {
+      const cell = ws5.getCell(row5, cIdx + 1);
+      cell.value = v;
+      cell.font = {
+        name: "Calibri",
+        size: 10,
+        bold: cIdx === 7,
+        color: { argb: "FF0F1B2D" },
+      };
+      cell.border = THIN_BORDER;
+      if (cIdx > 3 && cIdx !== 10) {
+        cell.alignment = { horizontal: "center" };
+      }
+    });
+    row5 += 1;
+  }
+
+  row5 += 2;
+  const detailTitleCell = ws5.getCell(row5, 1);
+  detailTitleCell.value = "2. Rincian Total Nilai per Entitas & Dari Berapa Bulan";
+  detailTitleCell.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FF274C77" } };
+  row5 += 1;
+
+  const detHeaders = [
+    "Kategori",
+    "Scope",
+    "Indikator",
+    "Nama",
+    m1,
+    m2,
+    m3,
+    "Total Akumulasi",
+    "Dari Berapa Bulan",
+    "Bulan Tercatat",
+    "Nilai Formula",
+    "Formula",
+    "Status",
+  ];
+  detHeaders.forEach((h, idx) => {
+    const cell = ws5.getCell(row5, idx + 1);
+    cell.value = h;
+    cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF274C77" } };
+    cell.border = THIN_BORDER;
+    cell.alignment = { horizontal: idx <= 3 || idx === 9 ? "left" : "center", vertical: "middle" };
+  });
+  row5 += 1;
+
+  for (const ind of indicatorReport.indicators) {
+    for (const ent of ind.entities) {
+      const monthCoverageLabel = ent.isManual
+        ? "Manual"
+        : `${ent.validMonthCount}/3 bulan`;
+      const monthNamesLabel = ent.isManual
+        ? "Input manual evaluator"
+        : ent.validMonthNames.length > 0
+          ? ent.validMonthNames.join(", ")
+          : "-";
+
+      const vals: Array<string | number | null> = [
+        ind.categoryName,
+        ind.entityScope.toUpperCase(),
+        ind.indicatorName,
+        ent.entityName,
+        fmtNum(ent.month1Value),
+        fmtNum(ent.month2Value),
+        fmtNum(ent.month3Value),
+        fmtNum(ent.rawTotalAcrossMonths),
+        monthCoverageLabel,
+        monthNamesLabel,
+        fmtNum(ent.calculatedValue),
+        ent.formulaUsed,
+        ent.valueStatus,
+      ];
+      vals.forEach((v, cIdx) => {
+        const cell = ws5.getCell(row5, cIdx + 1);
+        cell.value = v;
+        cell.font = {
+          name: "Calibri",
+          size: 10,
+          bold: cIdx === 7,
+          color: { argb: "FF0F1B2D" },
+        };
+        cell.border = THIN_BORDER;
+        if (cIdx >= 4 && cIdx <= 8) {
+          cell.alignment = { horizontal: "center" };
+        }
+      });
+      row5 += 1;
+    }
+  }
+
+  autoFitSheet(ws5);
 
   const arrayBuffer = await wb.xlsx.writeBuffer();
   const buffer = Buffer.from(arrayBuffer);
